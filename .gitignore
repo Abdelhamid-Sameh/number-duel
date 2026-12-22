@@ -1,0 +1,19 @@
+node_modules/
+dist/
+.wrangler/
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+.env.local
+.env.*.local
+test-results/
+playwright-report/
+
+# Written by a VS Code extension, not part of the project
+.github/modernize/
+
+# Editors and systems
+.idea/
+.DS_Store
+Thumbs.db
+*.log

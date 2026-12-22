@@ -1,0 +1,4 @@
+# Copy to .dev.vars for local play. This is Cloudflare's public "always passes" test key.
+TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
+# Uncomment to try the friends-only switch.
+# CREATE_PASSCODE=let-me-in

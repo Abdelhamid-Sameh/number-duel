@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Number duel</title>
+<meta name="claude:search" content="A two-sided number guessing game against the computer, also known as Bulls and Cows, similar to Mastermind. The player writes a secret 4 or 5 digit number, with or without repeated digits, and takes turns guessing. A digit board lets the player mark digits as in or out by hand. Looks like a squared school exercise book with blue and red pen.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Kalam:wght@700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fdfdf8,#131a30);--grid:light-dark(#d3e0f3,#222d4e);--ink:light-dark(#17264d,#e4eaff);--soft:light-dark(#55618a,#a5b1d8);--pen:light-dark(#1d4ed0,#8db0ff);--red:light-dark(#cc2233,#ff8088);--cover:light-dark(#1b47b5,#20398a);--sheet:light-dark(#ffffff,#1a2340)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;color:var(--ink);font:16px/1.5 "Atkinson Hyperlegible",Verdana,sans-serif;background:linear-gradient(var(--grid) 1px,transparent 1px) 0 0/24px 24px,linear-gradient(90deg,var(--grid) 1px,transparent 1px) 0 0/24px 24px,var(--bg);overflow-x:clip}
+h1,h2,p,ol{margin:0;padding:0}
+h1,.num{font-family:Kalam,"Comic Sans MS",cursive;font-weight:700}
+h2{font-size:18px}
+button{font:inherit;color:inherit;background:var(--sheet);border:2px solid var(--ink);border-radius:8px;min-height:44px;padding:6px 14px;cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+.go{background:var(--cover);border-color:var(--cover);color:#fff;font-weight:700}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header{background:var(--cover);color:#fff}
+header>div,main{max-width:1080px;margin:auto;padding:14px max(16px,3vw)}
+header>div{display:flex;flex-wrap:wrap;gap:4px 24px;align-items:center;justify-content:space-between}
+h1{font-size:clamp(32px,6vw,44px);line-height:1.1;padding-top:6px}
+header button{background:transparent;border-color:#fff}
+</style>
+<header><div><h1>Number duel</h1><button id="new" hidden>New game</button></div></header>
+
+<style>
+main{display:grid;gap:24px;padding-block:22px 40px}
+#status{font-size:20px;font-weight:700;line-height:1.35}
+#opts{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;border:0;margin:0 0 16px;padding:0}
+#opts label{display:flex;gap:8px;align-items:center;min-height:44px;cursor:pointer}
+#opts input{width:22px;height:22px;accent-color:var(--cover);margin:0}
+#slots{display:flex;gap:10px;margin:14px 0}
+#slots>div{flex:0 1 76px;display:grid;gap:6px}
+.slot{font-size:44px;line-height:1;aspect-ratio:1/1.1;padding:8px 0 0;width:100%;color:var(--pen)}
+.slot.cur{border-color:var(--red);box-shadow:0 0 0 2px var(--red)}
+.keep{padding:4px 0;font-size:14px;border-width:1px}
+.keep[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+#board{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:20px;max-width:460px}
+.tile{display:grid;grid-template-columns:1fr 1fr;background:var(--sheet);border:1px solid var(--soft);border-radius:8px;overflow:hidden}
+.tile button{border:0;border-radius:0;background:none;padding:0}
+.tile button:focus-visible{outline-offset:-3px}
+.digit{grid-column:1/-1;position:relative;font-size:32px;line-height:1;height:60px;padding-top:8px!important}
+.tile.in .digit{color:var(--pen)}
+.tile.in .digit::after{content:"";position:absolute;inset:5px calc(50% - 25px);border:3px solid var(--pen);border-radius:48% 52% 45% 55%/55% 46% 54% 45%;transform:rotate(-8deg)}
+.tile.out .digit{color:var(--soft);opacity:.75}
+.tile.out .digit::after{content:"";position:absolute;left:calc(50% - 24px);width:48px;top:50%;height:4px;background:var(--red);border-radius:4px;transform:rotate(-38deg)}
+.tile .mark{border-top:1px solid var(--grid);font-size:14px;color:var(--soft)}
+.tile .mark[aria-pressed=true]{color:#fff;background:#1d4ed0;font-weight:700}
+.tile .mark.o[aria-pressed=true]{background:#b81d2d}
+.note{color:var(--soft);font-size:15px;max-width:460px;margin-top:10px}
+#logs{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-content:start}
+#logs .num{letter-spacing:.12em}
+.secret{font-size:32px;line-height:1.3;color:var(--red);padding-top:6px}
+#logs ol{list-style:none;border-top:2px solid var(--ink);margin-top:4px}
+#logs li{display:flex;flex-wrap:wrap;gap:0 14px;align-items:baseline;border-bottom:1px solid var(--soft);padding:8px 0 4px;background:var(--bg)}
+#logs li .num{font-size:24px;line-height:1.2;color:var(--pen)}
+#logs li span:last-child{font-size:15px}
+#rules{max-width:62ch}
+@media(min-width:680px){main{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px 36px}#status,#rules{grid-column:1/-1}}
+@media(max-width:400px){#slots{gap:7px}.slot{font-size:36px}#board{gap:7px}}
+</style>
+<main>
+<p id="status" role="status"></p>
+<section aria-label="Number builder">
+  <fieldset id="opts" aria-label="Game options">
+    <label><input type="radio" name="n" id="n4" value="4" checked>4 digits</label>
+    <label><input type="radio" name="n" id="n5" value="5">5 digits</label>
+    <label><input type="checkbox" id="dup">Allow duplicates</label>
+  </fieldset>
+  <h2 id="label"></h2>
+  <div id="slots"></div>
+  <div class="row"><button id="go" class="go"></button><button id="clear">Clear</button><button id="rand">Random</button></div>
+  <div id="board"></div>
+  <p class="note" id="note">Mark digits In or Out as you work it out. These are your own notes: the game never fills them in, checks them or blocks a digit because of them.</p>
+</section>
+<section id="logs" aria-label="Guesses">
+  <div><h2>Its number</h2><p class="num secret" id="theirs"></p><h2>Your guesses</h2><ol id="you"></ol></div>
+  <div><h2>Your number</h2><p class="num secret" id="mine"></p><h2>Its guesses</h2><ol id="cpu"></ol></div>
+</section>
+<p id="rules">Write a secret number, then take turns guessing. After each guess you learn how many digits are <b>correct</b>, and how many of those are also <b>placed</b> in the right spot. The first to crack the other’s number wins. You go first.</p>
+</main>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+
+// "correct" counts every shared digit; "placed" is how many of those are in the right spot.
+const score = (secret, guess) => {
+  const left = Array(10).fill(0);
+  let correct = 0, placed = 0;
+  for (const d of secret) left[d]++;
+  for (let i = 0; i < guess.length; i++) {
+    if (left[guess[i]]-- > 0) correct++;
+    if (guess[i] === secret[i]) placed++;
+  }
+  return { correct, placed };
+};
+const allNumbers = (n, dup) => Array.from({ length: 10 ** n }, (_, i) => String(i).padStart(n, '0'))
+  .filter(x => dup || new Set(x).size === n);
+const pick = list => list[Math.floor(Math.random() * list.length)];
+// The computer sees only its own past guesses and their results, never the player's number.
+const computerGuess = (n, dup, history) => pick(allNumbers(n, dup).filter(x => history.every(h => {
+  const r = score(x, h.guess);
+  return r.correct === h.correct && r.placed === h.placed;
+})));
+
+for (const [a, b, c, p] of [['1234', '1243', 4, 2], ['1123', '1111', 2, 2], ['1223', '2212', 3, 1], ['0567', '1234', 0, 0]]) {
+  const r = score(a, b);
+  console.assert(r.correct === c && r.placed === p, 'score', a, b, r);
+}
+
+const fresh = (n, dup) => ({ phase: 'setup', n, dup, slots: Array(n).fill(''), keep: Array(n).fill(false), cur: 0, marks: Array(10).fill(''), mine: '', theirs: '', you: [], cpu: [], turn: 'you', winner: '' });
+let s = fresh(4, false), timer;
+
+const full = () => s.slots.every(d => d !== '');
+const canEdit = () => s.phase === 'setup' || s.phase === 'play';
+
+function nextEmpty(from) {
+  for (let k = 0; k < s.n; k++) if (s.slots[(from + k) % s.n] === '') return (from + k) % s.n;
+  return Math.min(from, s.n - 1);
+}
+function place(d) {
+  if (!canEdit()) return;
+  if (!s.dup) s.slots.forEach((x, i) => { if (x === d && i !== s.cur) { s.slots[i] = ''; s.keep[i] = false; } });
+  s.slots[s.cur] = d;
+  s.cur = nextEmpty(s.cur + 1);
+  render();
+}
+function erase() {
+  if (!canEdit()) return;
+  if (s.slots[s.cur] === '' && s.cur > 0) s.cur--;
+  s.slots[s.cur] = '';
+  s.keep[s.cur] = false;
+  render();
+}
+function submit() {
+  if (!full()) return;
+  const num = s.slots.join('');
+  if (s.phase === 'setup') {
+    s.mine = num;
+    s.theirs = pick(allNumbers(s.n, s.dup));
+    s.phase = 'play';
+    s.slots.fill('');
+    s.cur = 0;
+  } else if (s.phase === 'play' && s.turn === 'you') {
+    s.you.push({ guess: num, ...score(s.theirs, num) });
+    if (num === s.theirs) { s.phase = 'over'; s.winner = 'you'; }
+    else {
+      s.slots = s.slots.map((d, i) => s.keep[i] ? d : '');
+      s.cur = nextEmpty(0);
+      s.turn = 'cpu';
+      computerTurn();
+    }
+  }
+  render();
+}
+function computerTurn() {
+  clearTimeout(timer);
+  timer = setTimeout(() => {
+    const guess = computerGuess(s.n, s.dup, s.cpu);
+    s.cpu.push({ guess, ...score(s.mine, guess) });
+    s.turn = 'you';
+    if (guess === s.mine) { s.phase = 'over'; s.winner = 'cpu'; }
+    render();
+  }, 900);
+}
+function reset(n, dup) { clearTimeout(timer); s = fresh(n, dup); render(); }
+
+function status() {
+  if (s.phase === 'setup') return 'Write the number the computer has to crack.';
+  if (s.winner === 'you') return `You cracked it in ${s.you.length} ${s.you.length === 1 ? 'guess' : 'guesses'}. You win!`;
+  if (s.winner === 'cpu') return `The computer cracked your number in ${s.cpu.length} ${s.cpu.length === 1 ? 'guess' : 'guesses'}. Its number was ${s.theirs}.`;
+  if (s.turn === 'cpu') return 'Computer is guessing…';
+  const h = s.cpu.at(-1);
+  return h ? `It guessed ${h.guess}: ${h.correct} correct, ${h.placed} placed. Your turn.` : 'Your turn. Make your first guess.';
+}
+const log = list => list.map((h, i) => `<li><span>${i + 1}.</span><span class="num">${h.guess}</span><span>${h.correct} correct, ${h.placed} placed</span></li>`).reverse().join('');
+
+function render() {
+  const focused = document.activeElement?.id, setup = s.phase === 'setup', over = s.phase === 'over';
+  $('status').textContent = status();
+  $('opts').hidden = !setup;
+  $('rand').hidden = !setup;
+  $('note').hidden = setup;
+  $('logs').hidden = setup;
+  $('rules').hidden = !setup;
+  $('new').hidden = setup;
+  $('n' + s.n).checked = true;
+  $('dup').checked = s.dup;
+  $('label').textContent = setup ? 'Your secret number' : over ? 'Game over' : 'Build your guess';
+  $('go').textContent = setup ? 'Start game' : over ? 'Play again' : 'Guess';
+  $('go').disabled = !over && (!full() || s.turn === 'cpu');
+  $('clear').hidden = over;
+  $('slots').hidden = over;
+  $('slots').innerHTML = s.slots.map((d, i) => `<div><button id="slot${i}" class="slot num ${i === s.cur ? 'cur' : ''}" aria-label="Position ${i + 1}, ${d === '' ? 'empty' : d}"${i === s.cur ? ' aria-current="true"' : ''}>${d}</button>${setup ? '' : `<button id="keep${i}" class="keep" aria-label="Keep position ${i + 1} for the next guess" aria-pressed="${s.keep[i]}" ${d === '' ? 'disabled' : ''}>Keep</button>`}</div>`).join('');
+  $('board').innerHTML = s.marks.map((m, d) => `<div class="tile ${m}"><button id="d${d}" class="digit num" aria-label="Write ${d}" ${over ? 'disabled' : ''}>${d}</button>${setup ? '' : `<button id="in${d}" class="mark" aria-label="Mark ${d} in" aria-pressed="${m === 'in'}">In</button><button id="out${d}" class="mark o" aria-label="Mark ${d} out" aria-pressed="${m === 'out'}">Out</button>`}</div>`).join('');
+  $('theirs').textContent = over ? s.theirs : '?'.repeat(s.n);
+  $('mine').textContent = s.mine;
+  $('you').innerHTML = log(s.you);
+  $('cpu').innerHTML = log(s.cpu);
+  if (focused) $(focused)?.focus({ preventScroll: true });
+}
+
+$('go').onclick = () => s.phase === 'over' ? reset(s.n, s.dup) : submit();
+$('new').onclick = () => reset(s.n, s.dup);
+$('clear').onclick = () => { s.slots.fill(''); s.keep.fill(false); s.cur = 0; render(); };
+$('rand').onclick = () => { s.slots = [...pick(allNumbers(s.n, s.dup))]; render(); };
+$('opts').onchange = () => reset($('n5').checked ? 5 : 4, $('dup').checked);
+$('slots').onclick = e => {
+  const m = e.target.id.match(/^(slot|keep)(\d)$/);
+  if (!m) return;
+  if (m[1] === 'slot') s.cur = +m[2]; else s.keep[m[2]] = !s.keep[m[2]];
+  render();
+};
+$('board').onclick = e => {
+  const m = e.target.id.match(/^(d|in|out)(\d)$/);
+  if (!m) return;
+  if (m[1] === 'd') return place(m[2]);
+  s.marks[m[2]] = s.marks[m[2]] === m[1] ? '' : m[1];
+  render();
+};
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (/^\d$/.test(e.key)) place(e.key);
+  else if (e.key === 'Backspace') { e.preventDefault(); erase(); }
+  else if (e.key === 'Enter' && e.target.tagName !== 'BUTTON' && s.phase !== 'over') submit();
+});
+
+const start = saved => { if (saved?.phase) s = saved; render(); if (s.phase === 'play' && s.turn === 'cpu') computerTurn(); };
+const hot = window.claude?.hot;
+hot?.snapshot?.(() => s);
+hot?.ready ? hot.ready(start) : start(hot?.data);
+render();
+}
+</script>
+</body></html>
