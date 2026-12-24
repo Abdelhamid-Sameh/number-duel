@@ -18,6 +18,17 @@ function watchForPolicyErrors(page: Page): string[] {
   return errors;
 }
 
+/** Compares with the configured size: a phone zooms out to fit a page that is too wide, which hides the problem. */
+async function sidewaysOverflow(page: Page): Promise<number> {
+  const right = await page.evaluate(() =>
+    Math.max(...[...document.querySelectorAll("body *")].map((e) => Math.ceil(e.getBoundingClientRect().right))),
+  );
+  const left = await page.evaluate(() =>
+    Math.min(...[...document.querySelectorAll("body *:not(.visually-hidden)")].map((e) => Math.floor(e.getBoundingClientRect().left))),
+  );
+  return Math.max(right - page.viewportSize()!.width, -left);
+}
+
 async function write(page: Page, value: string, button: string): Promise<void> {
   await expect(page.getByRole("button", { name: button, exact: true })).toBeVisible();
   // Playwright inserts Arabic digits as text. A real Arabic keyboard sends key events, so send those.
@@ -135,10 +146,9 @@ test("a 2v2 where one player leaves in round 1", async ({ browser, contextOption
   await expect(ann.getByText(text.teamWon(text.teamA))).toBeVisible();
   await expect(ann.getByText(text.yourTeamWon)).toBeVisible();
   await expect(bob.getByText(text.yourTeamLost)).toBeVisible();
+  await ann.waitForTimeout(400); // let the animations finish
   await ann.screenshot({ path: info.outputPath("team-result.png"), fullPage: true });
-  for (const page of [ann, bob, cat]) {
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
-  }
+  for (const page of [ann, bob, cat]) expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(0);
   expect(errors.flat()).toEqual([]);
 });
 
@@ -174,8 +184,7 @@ test("nothing scrolls sideways at 320 px, and touch targets are at least 44 px",
       await write(page, "0123", text.startGame);
       await expect(page.getByRole("button", { name: text.guess, exact: true })).toBeInViewport({ ratio: 1 });
     }
-    const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-    expect(wide, path).toBeLessThanOrEqual(0);
+    expect(await sidewaysOverflow(page), path).toBeLessThanOrEqual(0);
     for (const button of await page.getByRole("button").all()) {
       const box = await button.boundingBox();
       expect(Math.round(box!.height), `${path} ${await button.innerText()}`).toBeGreaterThanOrEqual(44);

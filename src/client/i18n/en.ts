@@ -82,6 +82,7 @@ export const en = {
   shuffle: "Shuffle teams",
   start: "Start the game",
   startNeeds: "To start, both teams need the same number of players and everyone must be ready.",
+  hostCanStart: "Everyone is ready. You can start the game.",
   waitingForHost: "Everyone is ready. Waiting for the host to start.",
   teamsRule: "Everyone plays every opponent once. The team with the most wins takes the game.",
   lock: "Lock room",

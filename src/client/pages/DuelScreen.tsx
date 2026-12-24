@@ -99,7 +99,8 @@ export function DuelScreen({ view, duel, online, clockOffset, send }: Props) {
             accepted={own.guesses.filter((g) => g !== null).length + (own.pending === null ? 0 : 1)}
           />
         )}
-        {(duel.turn > 0 || result) && (
+        {/* A duel against someone who had already left was never played: nothing to list. */}
+        {duel.turn > 0 && (
           <GuessLists
             opponent={name}
             ownSecret={own.secret ?? hidden}

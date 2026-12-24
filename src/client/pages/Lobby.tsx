@@ -18,7 +18,8 @@ function teamsReady(view: RoomView): boolean {
 function lobbyStatus(view: RoomView, isHost: boolean, text: Dictionary): string {
   if (view.players.length < 2) return text.waitingForPlayer;
   if (view.mode === "1v1") return text.startsWhenReady;
-  return teamsReady(view) && !isHost ? text.waitingForHost : text.startNeeds;
+  if (!teamsReady(view)) return text.startNeeds;
+  return isHost ? text.hostCanStart : text.waitingForHost;
 }
 
 interface PlayerListProps {
