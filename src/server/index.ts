@@ -92,11 +92,12 @@ async function createRoom(request: Request, env: Env): Promise<Response> {
   if (!body || !options || (mode !== "1v1" && mode !== "teams")) return errorResponse("badRequest");
   const nickname = normaliseNickname(body.nickname);
   if (nickname === null) return errorResponse("nickname");
+  // Before the passcode, so that a script cannot try passcodes without passing the bot check each time.
+  if (!(await passedTurnstile(body.turnstile, env.TURNSTILE_SECRET_KEY))) return errorResponse("botCheck");
   if (env.CREATE_PASSCODE) {
     const given = typeof body.passcode === "string" ? body.passcode : "";
     if (!sameHash(await sha256(given), await sha256(env.CREATE_PASSCODE))) return errorResponse("passcode");
   }
-  if (!(await passedTurnstile(body.turnstile, env.TURNSTILE_SECRET_KEY))) return errorResponse("botCheck");
 
   const token = randomHex(16);
   const tokenHash = await sha256(token);
