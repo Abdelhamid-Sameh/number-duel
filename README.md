@@ -32,10 +32,11 @@ To help you think, **Keep** holds a digit in place for your next guess, and you 
 
 - **Against the computer:** open to everyone. You go first, then take turns with no time limit. After your first visit it works offline too.
 - **Against a friend:** create a room and share its link. Both players guess at the same time, with 60 seconds per turn. If you both crack it in the same turn, or nobody has after 15 turns, it is a draw. You can refresh the page or lose the connection for a moment without losing the game.
+- **In teams:** two teams of 1 to 5 players. Everyone plays every opponent once, several duels at a time, and the team with the most wins takes the game. When your own duel is over you can follow your teammates.
 
 Creating a room on the site above currently needs a passcode while the game is being tested. Joining a friend's room does not.
 
-Team matches (up to 5 against 5) and tournaments are planned.
+Tournaments are planned.
 
 <details>
 <summary>The Arabic version on a phone</summary>

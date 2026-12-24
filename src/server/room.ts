@@ -9,13 +9,22 @@ import {
   CLOSE_REPLACED,
   parseClientMessage,
   type ErrorCode,
+  type Mode,
   type ServerMessage,
 } from "../shared/protocol";
 import * as rules from "../shared/room";
 import type { Options } from "../shared/rules";
 import { viewFor } from "../shared/view";
+import type { Team, TeamResult } from "../shared/teams";
 import type { Env } from "./env";
 import { errorResponse, logEvent, randomHex, sameHash } from "./security";
+
+/** Kept with each socket, because memory is wiped when the object hibernates. */
+interface Attachment {
+  seat: string;
+  /** The teammate's duel this player is watching. */
+  watching: string | null;
+}
 
 /**
  * One room. This class only does input and output: storage, sockets and the alarm.
@@ -41,17 +50,17 @@ export class Room extends DurableObject<Env> {
 
   // ---- called by the Worker (src/server/index.ts) ----
 
-  async create(options: Options, nickname: string, tokenHash: string): Promise<boolean> {
+  async create(mode: Mode, options: Options, nickname: string, tokenHash: string): Promise<boolean> {
     if (this.load()) return false;
     this.ctx.storage.sql.exec(`
       CREATE TABLE room (id INTEGER PRIMARY KEY, mode TEXT, options TEXT, phase TEXT, host TEXT, round INTEGER,
-        createdAt INTEGER, activityAt INTEGER, locked INTEGER);
-      CREATE TABLE seats (id TEXT PRIMARY KEY, tokenHash TEXT, nickname TEXT, ready INTEGER, joinedAt INTEGER,
+        createdAt INTEGER, activityAt INTEGER, locked INTEGER, nextRoundAt INTEGER, result TEXT);
+      CREATE TABLE seats (id TEXT PRIMARY KEY, tokenHash TEXT, nickname TEXT, team TEXT, ready INTEGER, joinedAt INTEGER,
         disconnectedAt INTEGER, missed INTEGER, left INTEGER) WITHOUT ROWID;
       CREATE TABLE duels (id TEXT PRIMARY KEY, round INTEGER, seatA TEXT, seatB TEXT, data TEXT) WITHOUT ROWID;
     `);
     const host = { id: randomHex(4), nickname, tokenHash };
-    await this.commit(rules.createRoom(options, host, Date.now()));
+    await this.commit(rules.createRoom(mode, options, host, Date.now()));
     return true;
   }
 
@@ -89,7 +98,7 @@ export class Room extends DurableObject<Env> {
     }
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment(seat.id);
+    server.serializeAttachment({ seat: seat.id, watching: null } satisfies Attachment);
     const changed = await this.commit(rules.connect(state, seat.id));
     if (!changed) this.sendState(server, seat.id);
     return new Response(null, { status: 101, webSocket: client });
@@ -103,18 +112,17 @@ export class Room extends DurableObject<Env> {
     }
     if (this.isFlooding(ws)) return this.dropSocket(ws, CLOSE_FLOOD, "too fast");
 
-    const seatId = ws.deserializeAttachment() as string | null;
+    const seatId = attachmentOf(ws)?.seat;
     const state = await this.loadCurrent();
     if (!state || !seatId) return;
 
     const message = parseClientMessage(data);
     if (!message) return this.send(ws, { t: "error", code: "badRequest" });
-    const outcome = rules.handleMessage(state, seatId, message, {
-      now: Date.now(),
-      randomInt: secureRandomInt,
-      newDuelId: randomHex(4),
-    });
+    const outcome = rules.handleMessage(state, seatId, message, inputs());
     if (outcome.error) return this.send(ws, { t: "error", code: outcome.error });
+    if (message.t === "watch") {
+      ws.serializeAttachment({ seat: seatId, watching: message.duel } satisfies Attachment);
+    }
     const changed = await this.commit(outcome.state);
     // Always answer, so the client can tell a quiet room from a dead connection.
     if (!changed) this.sendState(ws, seatId);
@@ -137,15 +145,24 @@ export class Room extends DurableObject<Env> {
 
   /** Loads the room and applies everything the clock has made due. Returns null if there is no room. */
   private async loadCurrent(): Promise<rules.RoomState | null> {
+    if (!this.state && this.isOutdated()) await this.deleteRoom();
     const state = this.load();
     if (!state) return null;
-    const now = Date.now();
-    if (now >= rules.deleteAt(state)) {
+    if (Date.now() >= rules.deleteAt(state)) {
       await this.deleteRoom();
       return null;
     }
-    await this.commit(rules.tick(state, now, secureRandomInt));
+    await this.commit(rules.tick(state, inputs()));
     return this.state;
+  }
+
+  /** True for a room made before team games existed. Its tables lack columns, so it is ended instead of read. */
+  private isOutdated(): boolean {
+    return (
+      this.ctx.storage.sql
+        .exec("SELECT 1 FROM sqlite_master WHERE name = ? AND sql NOT LIKE ?", "room", "%nextRoundAt%")
+        .toArray().length > 0
+    );
   }
 
   /** Reads the room from SQLite. Writes nothing, so asking for unknown codes costs no quota. */
@@ -158,7 +175,7 @@ export class Room extends DurableObject<Env> {
     const row = sql.exec("SELECT * FROM room").toArray()[0];
     if (!row) return null;
     const room: rules.Room = {
-      mode: "1v1",
+      mode: row.mode as Mode,
       options: JSON.parse(row.options as string) as Options,
       phase: row.phase as rules.Room["phase"],
       host: row.host as string,
@@ -166,6 +183,8 @@ export class Room extends DurableObject<Env> {
       createdAt: row.createdAt as number,
       activityAt: row.activityAt as number,
       locked: row.locked === 1,
+      nextRoundAt: row.nextRoundAt as number | null,
+      result: row.result === null ? null : (JSON.parse(row.result as string) as TeamResult),
     };
     const seats = sql
       .exec("SELECT * FROM seats ORDER BY joinedAt, id")
@@ -175,6 +194,7 @@ export class Room extends DurableObject<Env> {
           id: s.id as string,
           tokenHash: s.tokenHash as string,
           nickname: s.nickname as string,
+          team: s.team as Team | null,
           ready: s.ready === 1,
           joinedAt: s.joinedAt as number,
           disconnectedAt: s.disconnectedAt as number | null,
@@ -182,9 +202,11 @@ export class Room extends DurableObject<Env> {
           left: s.left === 1,
         }),
       );
-    const duelRow = sql.exec("SELECT data FROM duels ORDER BY round DESC LIMIT 1").toArray()[0];
-    const duel = duelRow ? (JSON.parse(duelRow.data as string) as Duel) : null;
-    this.state = { room, seats, duel };
+    const duels = sql
+      .exec("SELECT data FROM duels ORDER BY round, id")
+      .toArray()
+      .map((d) => JSON.parse(d.data as string) as Duel);
+    this.state = { room, seats, duels };
     this.saved = new Map(rowsOf(this.state).map((r) => [r.key, JSON.stringify(r.values)]));
 
     // A restart can drop sockets without a close event. Those players are disconnected as of now.
@@ -212,8 +234,10 @@ export class Room extends DurableObject<Env> {
           changed = true;
         }
         for (const key of this.saved.keys()) {
-          if (!key.startsWith("seat:") || keys.has(key)) continue;
-          this.write("DELETE FROM seats WHERE id = ?", key.slice("seat:".length));
+          if (keys.has(key)) continue;
+          // A freed seat, or a duel of the previous game after a rematch.
+          const [kind, id] = key.split(":") as [string, string];
+          this.write(kind === "seat" ? "DELETE FROM seats WHERE id = ?" : "DELETE FROM duels WHERE id = ?", id);
           this.saved.delete(key);
           changed = true;
         }
@@ -244,7 +268,7 @@ export class Room extends DurableObject<Env> {
 
   private broadcast(state: rules.RoomState): void {
     for (const ws of this.ctx.getWebSockets()) {
-      const seatId = ws.deserializeAttachment() as string | null;
+      const seatId = attachmentOf(ws)?.seat;
       if (!seatId) continue;
       const seat = state.seats.find((s) => s.id === seatId);
       if (seat) {
@@ -257,7 +281,8 @@ export class Room extends DurableObject<Env> {
   }
 
   private sendState(ws: WebSocket, seatId: string): void {
-    if (this.state) this.send(ws, { t: "state", now: Date.now(), view: viewFor(this.state, seatId) });
+    const watching = attachmentOf(ws)?.watching ?? null;
+    if (this.state) this.send(ws, { t: "state", now: Date.now(), view: viewFor(this.state, seatId, watching) });
   }
 
   private send(ws: WebSocket, message: ServerMessage): void {
@@ -281,12 +306,12 @@ export class Room extends DurableObject<Env> {
   private socketsOf(seatId: string): WebSocket[] {
     return this.ctx
       .getWebSockets()
-      .filter((ws) => ws.readyState === WebSocket.OPEN && ws.deserializeAttachment() === seatId);
+      .filter((ws) => ws.readyState === WebSocket.OPEN && attachmentOf(ws)?.seat === seatId);
   }
 
   /** Closes a socket, whoever started it, and starts the two-minute clock for its seat. */
   private async dropSocket(ws: WebSocket, code: number, reason: string): Promise<void> {
-    const seatId = ws.deserializeAttachment() as string | null;
+    const seatId = attachmentOf(ws)?.seat;
     ws.serializeAttachment(null);
     ws.close(code, reason);
     const state = await this.loadCurrent();
@@ -307,6 +332,15 @@ export class Room extends DurableObject<Env> {
   }
 }
 
+function attachmentOf(ws: WebSocket): Attachment | null {
+  return ws.deserializeAttachment() as Attachment | null;
+}
+
+/** The clock and random values for the pure rules. */
+function inputs(): rules.Inputs {
+  return { now: Date.now(), randomInt: secureRandomInt, newId: () => randomHex(4) };
+}
+
 interface Row {
   key: string;
   sql: string;
@@ -314,11 +348,11 @@ interface Row {
 }
 
 function rowsOf(state: rules.RoomState): Row[] {
-  const { room, seats, duel } = state;
+  const { room, seats, duels } = state;
   const rows: Row[] = [
     {
       key: "room",
-      sql: "INSERT OR REPLACE INTO room VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)",
+      sql: "INSERT OR REPLACE INTO room VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       values: [
         room.mode,
         JSON.stringify(room.options),
@@ -328,17 +362,29 @@ function rowsOf(state: rules.RoomState): Row[] {
         room.createdAt,
         room.activityAt,
         room.locked ? 1 : 0,
+        room.nextRoundAt,
+        room.result && JSON.stringify(room.result),
       ],
     },
   ];
   for (const s of seats) {
     rows.push({
       key: `seat:${s.id}`,
-      sql: "INSERT OR REPLACE INTO seats VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-      values: [s.id, s.tokenHash, s.nickname, s.ready ? 1 : 0, s.joinedAt, s.disconnectedAt, s.missed, s.left ? 1 : 0],
+      sql: "INSERT OR REPLACE INTO seats VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      values: [
+        s.id,
+        s.tokenHash,
+        s.nickname,
+        s.team,
+        s.ready ? 1 : 0,
+        s.joinedAt,
+        s.disconnectedAt,
+        s.missed,
+        s.left ? 1 : 0,
+      ],
     });
   }
-  if (duel) {
+  for (const duel of duels) {
     rows.push({
       key: `duel:${duel.id}`,
       sql: "INSERT OR REPLACE INTO duels VALUES (?, ?, ?, ?, ?)",

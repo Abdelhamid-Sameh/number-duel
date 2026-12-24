@@ -1,4 +1,4 @@
-import type { ErrorCode } from "../shared/protocol";
+import type { ErrorCode, Mode } from "../shared/protocol";
 import type { Options } from "../shared/rules";
 
 export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: ErrorCode };
@@ -23,7 +23,7 @@ async function call<T>(path: string, body?: unknown): Promise<ApiResult<T>> {
 }
 
 export interface CreateRequest {
-  mode: "1v1";
+  mode: Mode;
   options: Options;
   nickname: string;
   passcode?: string;

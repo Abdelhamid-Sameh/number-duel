@@ -14,21 +14,22 @@ import { viewFor } from "../../src/shared/view";
 
 const T0 = 1_000_000;
 const zero = () => 0;
+const inputs = (now: number): room.Inputs => ({ now, randomInt: zero, newId: () => `duel-${now}` });
 
 function must(outcome: room.Outcome): RoomState {
   if (outcome.error) throw new Error(outcome.error);
   return outcome.state!;
 }
 function send(state: RoomState, seat: string, message: ClientMessage, now = T0): RoomState {
-  return must(room.handleMessage(state, seat, message, { now, randomInt: zero, newDuelId: `duel-${now}` }));
+  return must(room.handleMessage(state, seat, message, inputs(now)));
 }
 function errorOf(state: RoomState, seat: string, message: ClientMessage): string | undefined {
-  return room.handleMessage(state, seat, message, { now: T0, randomInt: zero, newDuelId: "x" }).error;
+  return room.handleMessage(state, seat, message, inputs(T0)).error;
 }
 
 function lobby(): RoomState {
   const options = { digits: 4, duplicates: false } as const;
-  let s = room.createRoom(options, { id: "a", tokenHash: "hash-a", nickname: "Ann" }, T0);
+  let s = room.createRoom("1v1", options, { id: "a", tokenHash: "hash-a", nickname: "Ann" }, T0);
   s = room.connect(s, "a");
   s = must(room.join(s, { id: "b", tokenHash: "hash-b", nickname: "Bob" }, T0 + 1));
   return room.connect(s, "b");
@@ -43,46 +44,46 @@ function started(): RoomState {
 /** a's secret is 1234, b's is 5678. */
 function guessing(): RoomState {
   const s = started();
-  const duel = s.duel!.id;
+  const duel = s.duels[0]!.id;
   return send(send(s, "a", { t: "secret", duel, value: "1234" }), "b", { t: "secret", duel, value: "5678" });
 }
 function turn(state: RoomState, a: string, b: string): RoomState {
-  const { id: duel, turn } = state.duel!;
+  const { id: duel, turn } = state.duels[0]!;
   return send(send(state, "a", { t: "guess", duel, turn, value: a }), "b", { t: "guess", duel, turn, value: b });
 }
 
 describe("duel", () => {
   test("one player cracks it and wins", () => {
     const s = turn(turn(guessing(), "9012", "9012"), "5678", "4321");
-    expect(s.duel!.result).toEqual({ winner: 0, reason: "cracked" });
+    expect(s.duels[0]!.result).toEqual({ winner: 0, reason: "cracked" });
     expect(s.room.phase).toBe("over");
     expect(viewFor(s, "a").duel!.result!.outcome).toBe("won");
     expect(viewFor(s, "b").duel!.result!.outcome).toBe("lost");
   });
 
   test("both cracking in the same turn is a draw", () => {
-    expect(turn(guessing(), "5678", "1234").duel!.result).toEqual({ winner: null, reason: "cracked" });
+    expect(turn(guessing(), "5678", "1234").duels[0]!.result).toEqual({ winner: null, reason: "cracked" });
   });
 
   test("no winner after turn 15 is a draw", () => {
     let s = guessing();
     for (let i = 1; i <= TURN_LIMIT; i++) {
-      expect(s.duel!.result).toBeNull();
-      expect(s.duel!.turn).toBe(i);
+      expect(s.duels[0]!.result).toBeNull();
+      expect(s.duels[0]!.turn).toBe(i);
       s = turn(s, "9012", "9012");
     }
-    expect(s.duel!.result).toEqual({ winner: null, reason: "turnLimit" });
+    expect(s.duels[0]!.result).toEqual({ winner: null, reason: "turnLimit" });
   });
 
   test("cracking it on turn 15 still wins", () => {
     let s = guessing();
     for (let i = 1; i < TURN_LIMIT; i++) s = turn(s, "9012", "9012");
-    expect(turn(s, "9012", "1234").duel!.result).toEqual({ winner: 1, reason: "cracked" });
+    expect(turn(s, "9012", "1234").duels[0]!.result).toEqual({ winner: 1, reason: "cracked" });
   });
 
   test("moves out of place are rejected", () => {
     const s = guessing();
-    const duel = s.duel!.id;
+    const duel = s.duels[0]!.id;
     expect(errorOf(s, "a", { t: "guess", duel, turn: 2, value: "5678" })).toBe("notNow");
     expect(errorOf(s, "a", { t: "guess", duel, turn: 0, value: "5678" })).toBe("notNow");
     expect(errorOf(s, "a", { t: "guess", duel: "old", turn: 1, value: "5678" })).toBe("notNow");
@@ -98,47 +99,47 @@ describe("duel", () => {
 describe("deadlines", () => {
   test("a missing secret is picked by the server and counts as missed", () => {
     let s = started();
-    s = send(s, "a", { t: "secret", duel: s.duel!.id, value: "1234" });
-    const late = room.tick(s, s.duel!.deadline, zero);
-    expect(late.duel!.sides[0].secret).toBe("1234");
-    expect(late.duel!.sides[1].secret).toBe("0123");
-    expect(late.duel!.turn).toBe(1);
+    s = send(s, "a", { t: "secret", duel: s.duels[0]!.id, value: "1234" });
+    const late = room.tick(s, inputs(s.duels[0]!.deadline));
+    expect(late.duels[0]!.sides[0].secret).toBe("1234");
+    expect(late.duels[0]!.sides[1].secret).toBe("0123");
+    expect(late.duels[0]!.turn).toBe(1);
     expect(late.seats.map((x) => x.missed)).toEqual([0, 1]);
   });
 
   test("nothing happens early, and running it twice changes nothing more", () => {
     const s = guessing();
-    expect(room.tick(s, s.duel!.deadline - 1, zero)).toEqual(s);
-    const once = room.tick(s, s.duel!.deadline, zero);
-    expect(once.duel!.turn).toBe(2);
-    expect(room.tick(once, s.duel!.deadline, zero)).toEqual(once);
+    expect(room.tick(s, inputs(s.duels[0]!.deadline - 1))).toEqual(s);
+    const once = room.tick(s, inputs(s.duels[0]!.deadline));
+    expect(once.duels[0]!.turn).toBe(2);
+    expect(room.tick(once, inputs(s.duels[0]!.deadline))).toEqual(once);
   });
 
   test("three missed deadlines in a row lose; acting in time resets the count", () => {
     let s = guessing();
     const onlyA = () => {
-      const now = s.duel!.deadline;
-      s = send(s, "a", { t: "guess", duel: s.duel!.id, turn: s.duel!.turn, value: "9012" }, now - 1);
-      s = room.tick(s, now, zero);
+      const now = s.duels[0]!.deadline;
+      s = send(s, "a", { t: "guess", duel: s.duels[0]!.id, turn: s.duels[0]!.turn, value: "9012" }, now - 1);
+      s = room.tick(s, inputs(now));
     };
     onlyA();
     onlyA();
     expect(s.seats[1]!.missed).toBe(2);
-    s = send(s, "b", { t: "guess", duel: s.duel!.id, turn: s.duel!.turn, value: "9012" });
+    s = send(s, "b", { t: "guess", duel: s.duels[0]!.id, turn: s.duels[0]!.turn, value: "9012" });
     expect(s.seats[1]!.missed).toBe(0);
-    s = room.tick(s, s.duel!.deadline, zero); // now a misses one
+    s = room.tick(s, inputs(s.duels[0]!.deadline)); // now a misses one
     onlyA();
     onlyA();
-    expect(s.duel!.result).toBeNull();
+    expect(s.duels[0]!.result).toBeNull();
     onlyA();
-    expect(s.duel!.result).toEqual({ winner: 0, reason: "left" });
+    expect(s.duels[0]!.result).toEqual({ winner: 0, reason: "left" });
     expect(s.seats[1]!.left).toBe(true);
   });
 
   test("both missing three deadlines means nobody scores", () => {
     let s = started();
-    for (let i = 0; i < 3; i++) s = room.tick(s, s.duel!.deadline, zero);
-    expect(s.duel!.result).toEqual({ winner: null, reason: "left" });
+    for (let i = 0; i < 3; i++) s = room.tick(s, inputs(s.duels[0]!.deadline));
+    expect(s.duels[0]!.result).toEqual({ winner: null, reason: "left" });
     expect(s.room.phase).toBe("over");
   });
 });
@@ -147,15 +148,15 @@ describe("leaving", () => {
   test("two minutes without a connection is final", () => {
     const s = room.disconnect(guessing(), "a", T0);
     // Keep the turns going so that only the disconnection counts.
-    const still = room.tick(s, T0 + GONE_AFTER - 1, zero);
+    const still = room.tick(s, inputs(T0 + GONE_AFTER - 1));
     expect(still.seats[0]!.left).toBe(false);
-    const gone = room.tick(still, T0 + GONE_AFTER, zero);
-    expect(gone.duel!.result).toEqual({ winner: 1, reason: "left" });
+    const gone = room.tick(still, inputs(T0 + GONE_AFTER));
+    expect(gone.duels[0]!.result).toEqual({ winner: 1, reason: "left" });
   });
 
   test("pressing Leave gives the duel to the opponent, and blocks a rematch", () => {
     const s = send(guessing(), "a", { t: "leave" });
-    expect(s.duel!.result).toEqual({ winner: 1, reason: "left" });
+    expect(s.duels[0]!.result).toEqual({ winner: 1, reason: "left" });
     expect(s.room.host).toBe("b");
     expect(errorOf(s, "b", { t: "rematch" })).toBe("notNow");
     expect(errorOf(s, "a", { t: "rematch" })).toBe("noSeat");
@@ -172,7 +173,7 @@ describe("leaving", () => {
     s = room.disconnect(s, "a", T0);
     const now = T0 + GONE_AFTER * 2;
     s = send(s, "b", { t: "ready", ready: true }, now);
-    expect(room.tick(s, now, zero).seats[0]!.left).toBe(false);
+    expect(room.tick(s, inputs(now)).seats[0]!.left).toBe(false);
   });
 });
 
@@ -204,8 +205,8 @@ test("a rematch needs both players and uses a new duel with new secrets", () => 
   expect(asked.room.phase).toBe("over");
   const again = send(asked, "b", { t: "rematch" }, T0 + 6);
   expect(again.room.phase).toBe("playing");
-  expect(again.duel!.id).not.toBe(over.duel!.id);
-  expect(again.duel!.sides[0]).toEqual({ secret: null, pending: null, guesses: [] });
+  expect(again.duels[0]!.id).not.toBe(over.duels[0]!.id);
+  expect(again.duels[0]!.sides[0]).toEqual({ secret: null, pending: null, guesses: [] });
 });
 
 test("deletion times", () => {

@@ -88,7 +88,8 @@ async function createRoom(request: Request, env: Env): Promise<Response> {
   if (!(await withinLimit(env.CREATE_LIMITER, request))) return errorResponse("rateLimited");
   const body = await readBody(request);
   const options = parseOptions(body?.options);
-  if (!body || !options || body.mode !== "1v1") return errorResponse("badRequest");
+  const mode = body?.mode;
+  if (!body || !options || (mode !== "1v1" && mode !== "teams")) return errorResponse("badRequest");
   const nickname = normaliseNickname(body.nickname);
   if (nickname === null) return errorResponse("nickname");
   if (env.CREATE_PASSCODE) {
@@ -102,7 +103,7 @@ async function createRoom(request: Request, env: Env): Promise<Response> {
   // A clash of two 40-bit codes is very unlikely, but it would hand over someone else's room.
   for (let attempt = 0; attempt < 3; attempt++) {
     const code = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => CODE_ALPHABET[b & 31]).join("");
-    if (await env.ROOMS.getByName(code).create(options, nickname, tokenHash)) {
+    if (await env.ROOMS.getByName(code).create(mode, options, nickname, tokenHash)) {
       logEvent("room.created");
       return json({ code }, 201, { "Set-Cookie": seatCookie(code, token) });
     }

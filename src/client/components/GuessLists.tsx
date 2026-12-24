@@ -1,21 +1,26 @@
 import type { ScoredGuess } from "../../shared/rules";
 import { useText } from "../i18n";
 
-interface ListProps {
+export interface ListProps {
   title: string;
-  numberTitle: string;
-  secret: string;
+  /** Left out for a duel that is only watched: secrets are never shown there. */
+  numberTitle?: string;
+  secret?: string;
   guesses: (ScoredGuess | null)[];
 }
 
-function GuessList({ title, numberTitle, secret, guesses }: ListProps) {
+export function GuessList({ title, numberTitle, secret, guesses }: ListProps) {
   const text = useText();
   return (
     <div>
-      <p>{numberTitle}</p>
-      <p className="secret num" dir="ltr">
-        {secret}
-      </p>
+      {secret !== undefined && (
+        <>
+          <p>{numberTitle}</p>
+          <p className="secret num" dir="ltr">
+            {secret}
+          </p>
+        </>
+      )}
       <h2>{title}</h2>
       <ol>
         {guesses

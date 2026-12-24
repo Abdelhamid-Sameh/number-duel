@@ -187,7 +187,7 @@ Daily free limits, which reset at 00:00 UTC:
 | SQLite rows written | 100,000 |
 | Worker CPU | 10 ms per request |
 
-**Rows written should run out first.** Measured for stage 1 (`npm test` prints it): a 7-turn 1v1 writes 39 rows, 17 before turn 1 and then about 3 per turn (two guesses and one alarm change). That is about 2,500 1v1 games a day. A 15-turn duel writes about 62. The 5v5 estimate (600 rows, about 160 games a day) is still unmeasured until stage 2.
+**Rows written should run out first.** Measured for stage 1 (`npm test` prints it): a 7-turn 1v1 writes 39 rows, 17 before turn 1 and then about 3 per turn (two guesses and one alarm change). That is about 2,500 1v1 games a day. A 15-turn duel writes about 62. Measured for stage 2 with 10 simulated players: a full 5v5 with 7-turn duels writes 701 rows (88 of them in the lobby) and receives 411 messages, so about 140 such games a day. The largest view sent to a player was 5 KB.
 
 **Hibernation:** measured on 22 December 2026 in Cloudflare's local runtime (workerd), the room hibernates between turns while its alarm is pending. After 20 silent seconds in a turn, the next message rebuilt the object and the game carried on. Active time on the real network is **not yet measured**. Read it from the Cloudflare dashboard after the first deployed games.
 
@@ -352,23 +352,23 @@ Keep the school exercise book: squared paper, blue cover, blue pen for digits, r
 Project setup, shared rules, solo mode, 1v1 rooms, reconnecting, timers, deletion, both languages, PWA, **every defence in section 6 except T15**, CI, deployment to `workers.dev`.
 
 Done when:
-- [ ] Two phones on different networks finish a 1v1 from a shared link
-- [ ] Refreshing in the middle of a turn restores the game
-- [ ] Solo mode works in flight mode after the first visit
-- [ ] A test proves no message contains the opponent's secret or pending guess before it should
-- [ ] Forged moves are rejected: wrong seat, wrong turn, wrong length, forbidden duplicate, wrong origin, no cookie
-- [ ] A finished room's storage is empty after its deletion time
+- [x] Two phones on different networks finish a 1v1 from a shared link
+- [x] Refreshing in the middle of a turn restores the game
+- [x] Solo mode works in flight mode after the first visit
+- [x] A test proves no message contains the opponent's secret or pending guess before it should
+- [x] Forged moves are rejected: wrong seat, wrong turn, wrong length, forbidden duplicate, wrong origin, no cookie
+- [x] A finished room's storage is empty after its deletion time
 - [ ] Rows written and active time for one duel are measured, and section 4.6 is corrected
-- [ ] It is confirmed that the object hibernates between turns while an alarm is pending. If it does not, record the effect on active time
+- [x] It is confirmed that the object hibernates between turns while an alarm is pending. If it does not, record the effect on active time
 
 ### Stage 2: teams
 Teams, lobby controls, round robin, leavers, scoring, tie-break, watching teammates.
 
 Done when:
-- [ ] For every size from 1 to 5, a test proves each player meets each opponent exactly once
-- [ ] A 2v2 finishes correctly when one player leaves in round 1
-- [ ] The game ends at once when one team is empty
-- [ ] A 5v5 with 10 simulated players finishes, and its quota use is recorded
+- [x] For every size from 1 to 5, a test proves each player meets each opponent exactly once
+- [x] A 2v2 finishes correctly when one player leaves in round 1
+- [x] The game ends at once when one team is empty
+- [x] A 5v5 with 10 simulated players finishes, and its quota use is recorded
 
 If a 5v5 uses too much of the free quota, reduce the writes first. Lower the maximum team size only if that fails.
 
