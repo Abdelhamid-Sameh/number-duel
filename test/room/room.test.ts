@@ -99,6 +99,10 @@ describe("forged requests", () => {
     try {
       expect(await errorOf(post("/api/rooms", createBody))).toBe("passcode");
       expect(await errorOf(post("/api/rooms", { ...createBody, passcode: "wrong" }))).toBe("passcode");
+      // A bot must not learn whether its passcode was right.
+      for (const passcode of ["wrong", "open sesame"]) {
+        expect(await errorOf(post("/api/rooms", { ...createBody, turnstile: "bot", passcode }))).toBe("botCheck");
+      }
       expect((await post("/api/rooms", { ...createBody, passcode: "open sesame" })).status).toBe(201);
     } finally {
       bindings.CREATE_PASSCODE = "";
