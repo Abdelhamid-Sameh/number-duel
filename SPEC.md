@@ -283,7 +283,7 @@ Secret numbers during a duel, each player's seat, fair results, the game being a
 - **Cookie:** `__Host-seat-<code>`, with `Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=21600`. Compare token hashes in constant time.
 - **Nickname:** normalise to NFC, trim, 2 to 16 characters. Allow letters, combining marks and digits of any language, space, `_` and `-`. Reject control, invisible and direction-changing characters. Unique in the room, ignoring case. Render inside `<bdi>`.
 - **Second socket for a seat:** the new one replaces the old one.
-- **Rate limits:** start with 5 room creations and 20 joins a minute per IP address. Many mobile users may share one IP address, so keep limits generous and raise them if real players are blocked. Cloudflare's rate limiting binding counts per location and is approximate, so it is one layer and not the only one. **Its free plan availability is unconfirmed: check first.** If it is unavailable, rely on Turnstile and the limits inside `Room`.
+- **Rate limits:** start with 5 room creations and 20 joins a minute per IP address. Many mobile users may share one IP address, so keep limits generous and raise them if real players are blocked. Cloudflare's rate limiting binding counts per location and is approximate, so it is one layer and not the only one. The free plan accepted the binding when this was deployed on 24 December 2026. If it is ever unavailable, rely on Turnstile and the limits inside `Room`.
 - **Friends-only switch:** if the secret `CREATE_PASSCODE` is set, creating a room needs it. Joining does not. Launch with it on.
 - **Errors:** the client gets a short code only. No stack traces.
 - **Logs:** event type and error code only. Never secrets, guesses, tokens, cookies, nicknames or full room codes.

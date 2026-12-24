@@ -2,7 +2,7 @@ import reactHooks from "eslint-plugin-react-hooks";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["dist", ".wrangler", "src/client/sw.js", "eslint.config.js", "reference-game.html"] },
+  { ignores: ["dist", ".wrangler", "test-results", "playwright-report", ".github", "src/client/sw.js", "eslint.config.js", "reference-game.html"] },
   ...tseslint.configs.recommended,
   {
     files: ["src/client/**"],

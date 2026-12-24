@@ -1,10 +1,13 @@
 # Number duel
 
+[![CI](https://github.com/Abdelhamid-Sameh/number-duel/actions/workflows/ci.yml/badge.svg)](https://github.com/Abdelhamid-Sameh/number-duel/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Write a secret number. Crack your opponent's before they crack yours.
 
-Number duel is a browser game for phones and computers, in English and Arabic, drawn like a school exercise book. It is a two-sided relative of Bulls and Cows and Mastermind. There are no accounts, no ads and no tracking.
+**[Play it in your browser](https://number-duel.meowlana.workers.dev)** on a phone or computer, in English or Arabic. There is nothing to install and no account, and there are no ads or tracking.
 
-![A game against the computer: number slots, the digit board, and both lists of guesses](docs/screenshot.png)
+![A game against the computer: number slots, digits marked In and Out, and both lists of guesses](docs/screenshot.png)
 
 ## How to play
 
@@ -25,60 +28,66 @@ The first player to guess the whole number wins.
 
 To help you think, **Keep** holds a digit in place for your next guess, and you can mark each digit **In** or **Out**. The marks are your own notes. The game never checks them or gives hints.
 
-### Ways to play
+## Ways to play
 
-- **Against the computer:** you go first, then take turns with no time limit. Once the site has loaded, this works offline too.
-- **Against a friend:** create a room and share its link. Both players guess at the same time, with 60 seconds per turn. If you both crack it in the same turn, or nobody has after 15 turns, it is a draw. Refreshing the page or losing the connection for a moment does not lose the game, but two minutes away does.
+- **Against the computer:** open to everyone. You go first, then take turns with no time limit. After your first visit it works offline too.
+- **Against a friend:** create a room and share its link. Both players guess at the same time, with 60 seconds per turn. If you both crack it in the same turn, or nobody has after 15 turns, it is a draw. You can refresh the page or lose the connection for a moment without losing the game.
 
-Team matches and tournaments are planned but not built yet.
+Creating a room on the site above currently needs a passcode while the game is being tested. Joining a friend's room does not.
 
-## How it is built
+Team matches (up to 5 against 5) and tournaments are planned.
 
-TypeScript and React in the browser, and one Cloudflare Worker with a Durable Object per room. It is designed to run on Cloudflare's free plan. The server makes every decision, so a player's browser never receives the opponent's secret before the duel ends. Rooms delete themselves after the game.
+<details>
+<summary>The Arabic version on a phone</summary>
 
-The rules live in `src/shared`, the browser app in `src/client` and the server in `src/server`. [SPEC.md](SPEC.md) is the full design.
+<img src="docs/phone-arabic.png" width="320" alt="The same game in Arabic on a phone, laid out from right to left">
 
-## Run it
+</details>
 
-You need **Node 24 or newer**.
+## How it works
+
+- **The server decides everything.** Your browser never receives your opponent's secret or unfinished guess, so opening the developer tools reveals nothing. A test checks every message for leaks.
+- **Nothing is kept.** The only personal detail stored is your nickname, and a room is deleted 15 minutes after its game ends.
+- **It fits a free plan.** Each room is one Cloudflare Durable Object that sleeps between turns.
+
+It is written in TypeScript, with React in the browser and a single Cloudflare Worker as the server.
+
+| Folder | Contents |
+|---|---|
+| `src/shared` | The rules, as pure functions with no input or output |
+| `src/client` | The browser app |
+| `src/server` | The API and the rooms |
+| `test` | Unit, room and browser tests |
+
+[SPEC.md](SPEC.md) is the full design, including the security model.
+
+## Run it yourself
+
+You need [Node](https://nodejs.org) 24 or newer.
 
 ```
+git clone https://github.com/Abdelhamid-Sameh/number-duel.git
+cd number-duel
 npm ci
 cp .dev.vars.example .dev.vars
 npm run dev
 ```
 
-Open http://localhost:5173. For a second player, use a private window: a normal second tab shares the first player's seat.
+Open http://localhost:5173. To play both sides, open the room link in a private window: a normal second tab shares the first player's seat.
 
-Online play needs `localhost` or HTTPS, because the seat cookie is only sent over a secure connection. A phone that opens your computer's `http://192.168...` address can load the page but not play online. Deploy to test on phones.
-
-## Check it
+Run every check with:
 
 ```
 npx playwright install chromium   # once
-npm run check                     # types, lint, unit, room and browser tests
+npm run check
 ```
 
-## Deploy it (free plan)
+To put your own copy online, see [docs/DEPLOY.md](docs/DEPLOY.md).
 
-1. In the Cloudflare dashboard, create a Turnstile widget for your `number-duel.<account>.workers.dev` host.
-2. Put its **site key** in `.env.local`: `VITE_TURNSTILE_SITE_KEY=...` (it is public).
-3. `npx wrangler login`, then `npm run deploy`.
-4. Set the secrets. Until the first one is set, nobody can create a room.
-   ```
-   npx wrangler secret put TURNSTILE_SECRET_KEY
-   npx wrangler secret put CREATE_PASSCODE
-   ```
-   Keep `CREATE_PASSCODE` set at launch: only people who know it can create rooms. Joining never needs it.
+## Feedback
 
-If the deployment refuses the `ratelimits` block in `wrangler.jsonc`, delete the block. The code works without it.
+Found a bug or a mistake in a translation? Please [open an issue](https://github.com/Abdelhamid-Sameh/number-duel/issues).
 
-To see hibernation on the real network, run `npx wrangler tail` during a duel and stay silent for 20 seconds. A new `room.wake` with your next guess proves it.
-
-## Automatic deployment
-
-CI checks every push. It deploys `main` only after you set, in the GitHub repository settings, the variables `CLOUDFLARE_DEPLOY=true` and `VITE_TURNSTILE_SITE_KEY`, and the secrets `CLOUDFLARE_API_TOKEN` (narrowest permissions: edit Workers on this account) and `CLOUDFLARE_ACCOUNT_ID`.
-
-## Licence
+## License
 
 [MIT](LICENSE)
