@@ -1,6 +1,9 @@
 // The messages between browser and server. Both sides import this file.
 import type { DuelReason } from "./duel";
 import type { Options, ScoredGuess } from "./rules";
+import type { Team, TeamResult, TeamScore } from "./teams";
+
+export type Mode = "1v1" | "teams";
 
 export type RoomPhase = "lobby" | "playing" | "over";
 
@@ -15,6 +18,7 @@ export type ErrorCode =
   | "roomEnded"
   | "roomFull"
   | "roomLocked"
+  | "teamFull"
   | "noSeat"
   | "notHost"
   | "notNow"
@@ -24,17 +28,22 @@ export type ErrorCode =
 
 export type ClientMessage =
   | { t: "ready"; ready: boolean }
-  | { t: "host"; action: "lock" | "unlock" }
+  | { t: "team"; team: Team }
+  | { t: "host"; action: "start" | "lock" | "unlock" | "shuffle" }
   | { t: "host"; action: "kick"; seat: string }
+  | { t: "host"; action: "move"; seat: string; team: Team }
   | { t: "secret"; duel: string; value: string }
   | { t: "guess"; duel: string; turn: number; value: string }
   | { t: "timeUp"; duel: string; turn: number }
+  | { t: "watch"; duel: string | null }
   | { t: "rematch" }
   | { t: "leave" };
 
 export interface PlayerView {
   id: string;
   nickname: string;
+  /** null in a 1v1. */
+  team: Team | null;
   ready: boolean;
   connected: boolean;
   left: boolean;
@@ -64,15 +73,55 @@ export interface DuelView {
   result: { outcome: "won" | "lost" | "draw"; reason: DuelReason } | null;
 }
 
+/** One duel of a team game as everybody may see it: who met, and how it ended. */
+export interface DuelSummary {
+  id: string;
+  round: number;
+  /** Seat ids: team A first, then team B. */
+  seats: [string, string];
+  /** null while it is running. */
+  result: { winner: string | null; reason: DuelReason; turns: number } | null;
+}
+
+/** A teammate's duel. It never holds secrets, nor a guess that is still pending. */
+export interface WatchedDuelView {
+  id: string;
+  turn: number;
+  /** In the same order as `seats` in DuelSummary. */
+  sides: [WatchedSideView, WatchedSideView];
+}
+
+export interface WatchedSideView {
+  seat: string;
+  acted: boolean;
+  guesses: (ScoredGuess | null)[];
+}
+
+export interface TeamsView {
+  /** Counted from 1. 0 in the lobby. */
+  round: number;
+  rounds: number;
+  /** Server time at which the next round starts, during a break. */
+  nextRoundAt: number | null;
+  nextPairings: [string, string][];
+  duels: DuelSummary[];
+  score: { A: TeamScore; B: TeamScore };
+  result: TeamResult | null;
+  watching: WatchedDuelView | null;
+}
+
 export interface RoomView {
-  mode: "1v1";
+  mode: Mode;
   options: Options;
   phase: RoomPhase;
   locked: boolean;
   you: string;
   host: string;
   players: PlayerView[];
+  /** This player's own latest duel. */
   duel: DuelView | null;
+  /** null in a 1v1. */
+  teams: TeamsView | null;
 }
 
 export type ServerMessage =
@@ -89,6 +138,10 @@ function isId(value: unknown): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= 40;
 }
 
+function isTeam(value: unknown): value is Team {
+  return value === "A" || value === "B";
+}
+
 /** Checks the shape of a message. Returns null for anything unexpected. The rules are checked in room.ts. */
 export function parseClientMessage(text: string): ClientMessage | null {
   let m: Record<string, unknown>;
@@ -102,9 +155,22 @@ export function parseClientMessage(text: string): ClientMessage | null {
   switch (m.t) {
     case "ready":
       return typeof m.ready === "boolean" ? { t: "ready", ready: m.ready } : null;
+    case "team":
+      return isTeam(m.team) ? { t: "team", team: m.team } : null;
     case "host":
-      if (m.action === "lock" || m.action === "unlock") return { t: "host", action: m.action };
-      return m.action === "kick" && isId(m.seat) ? { t: "host", action: "kick", seat: m.seat } : null;
+      switch (m.action) {
+        case "start":
+        case "lock":
+        case "unlock":
+        case "shuffle":
+          return { t: "host", action: m.action };
+        case "kick":
+          return isId(m.seat) ? { t: "host", action: "kick", seat: m.seat } : null;
+        case "move":
+          return isId(m.seat) && isTeam(m.team) ? { t: "host", action: "move", seat: m.seat, team: m.team } : null;
+        default:
+          return null;
+      }
     case "secret":
       return isId(m.duel) && typeof m.value === "string" ? { t: "secret", duel: m.duel, value: m.value } : null;
     case "guess":
@@ -113,6 +179,8 @@ export function parseClientMessage(text: string): ClientMessage | null {
         : null;
     case "timeUp":
       return isId(m.duel) && Number.isInteger(m.turn) ? { t: "timeUp", duel: m.duel, turn: m.turn as number } : null;
+    case "watch":
+      return m.duel === null || isId(m.duel) ? { t: "watch", duel: m.duel } : null;
     case "rematch":
       return { t: "rematch" };
     case "leave":

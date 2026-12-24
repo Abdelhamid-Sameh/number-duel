@@ -8,6 +8,11 @@ export const TURN_LIMIT = 15;
 export const GONE_AFTER = 2 * MINUTE;
 export const MAX_MISSED = 3;
 
+export const MAX_TEAM_SIZE = 5;
+export const TEAM_BREAK = 10 * SECOND;
+/** A win because the opponent left counts as this many guesses in the tie-break. */
+export const FORFEIT_GUESSES = 7;
+
 export const DELETE_FINISHED_AFTER = 15 * MINUTE;
 export const DELETE_IDLE_LOBBY_AFTER = 30 * MINUTE;
 export const DELETE_EMPTY_AFTER = 10 * MINUTE;

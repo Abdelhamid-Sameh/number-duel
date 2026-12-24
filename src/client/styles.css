@@ -138,3 +138,12 @@ dialog p { margin-block: 10px 16px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Team games */
+h3 { font-size: 16px; margin: 0; }
+.players li > .row button { font-size: 14px; padding: 4px 10px; border-width: 1px; }
+.team-board { display: grid; gap: 18px; }
+.score { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; max-width: 460px; }
+.score p { display: grid; border-bottom: 2px solid var(--ink); }
+.score .num { font-size: 44px; line-height: 1.2; padding-top: 8px; color: var(--pen); }
+.watched { flex-basis: 100%; padding-block: 8px 12px; }

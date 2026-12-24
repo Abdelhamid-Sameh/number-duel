@@ -66,6 +66,7 @@ export function DuelScreen({ view, duel, online, clockOffset, send }: Props) {
       ) : (
         <div>
           <div className="turnbar">
+            {view.teams && <span>{text.round(view.teams.round, view.teams.rounds)}</span>}
             <span>{duel.turn > 0 && text.turn(duel.turn, TURN_LIMIT)}</span>
             <span>
               {!opponent?.connected
@@ -125,25 +126,27 @@ function Result({ view, duel, name, online, send }: ResultProps) {
   const { title, detail } = resultTexts(duel, name, text);
   const me = view.players.find((p) => p.id === view.you);
   const opponent = view.players.find((p) => p.id === duel.opponentSeat);
-  const canRematch = !me?.left && !opponent?.left;
+  // In a team game the team board has these buttons.
+  const isTeams = view.mode === "teams";
+  const canRematch = !isTeams && !me?.left && !opponent?.left;
   return (
     <section>
       <div role="status">
-        <p className="outcome num">
+        <p className={isTeams ? "status num" : "outcome num"}>
           <span className="stamp">{title}</span>
         </p>
         <p className="status">{detail}</p>
         {canRematch && me?.ready && <p>{text.rematchWaiting(name)}</p>}
         {canRematch && opponent?.ready && <p>{text.rematchOffered(name)}</p>}
       </div>
-      <div className="row">
+      {!isTeams && <div className="row">
         {canRematch && (
           <button className="go" disabled={!online || me?.ready} onClick={() => send({ t: "rematch" })}>
             {text.rematch}
           </button>
         )}
         <button onClick={() => navigate("/create")}>{text.newRoom}</button>
-      </div>
+      </div>}
     </section>
   );
 }

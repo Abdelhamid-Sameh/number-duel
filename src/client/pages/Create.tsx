@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { ErrorCode } from "../../shared/protocol";
+import type { ErrorCode, Mode } from "../../shared/protocol";
 import type { Options } from "../../shared/rules";
 import { createRoom } from "../api";
 import { OptionsFields } from "../components/OptionsFields";
@@ -9,6 +9,7 @@ import { navigate } from "../navigation";
 
 export function Create() {
   const text = useText();
+  const [mode, setMode] = useState<Mode>("1v1");
   const [options, setOptions] = useState<Options>({ digits: 4, duplicates: false });
   const [nickname, setNickname] = useState(() => localStorage.getItem("nickname") ?? "");
   const [passcode, setPasscode] = useState("");
@@ -22,7 +23,7 @@ export function Create() {
     if (!token) return;
     setBusy(true);
     setError(null);
-    const request = { mode: "1v1" as const, options, nickname, turnstile: token };
+    const request = { mode, options, nickname, turnstile: token };
     const result = await createRoom(passcode ? { ...request, passcode } : request);
     if (result.ok) {
       localStorage.setItem("nickname", nickname);
@@ -46,6 +47,16 @@ export function Create() {
           void create();
         }}
       >
+        <fieldset className="options">
+          <legend>{text.mode}</legend>
+          {(["1v1", "teams"] as const).map((m) => (
+            <label key={m}>
+              <input type="radio" name="mode" checked={mode === m} onChange={() => setMode(m)} />
+              {m === "1v1" ? text.mode1v1 : text.modeTeams}
+            </label>
+          ))}
+        </fieldset>
+        {mode === "teams" && <p className="note">{text.teamsRule}</p>}
         <OptionsFields options={options} onChange={setOptions} />
         <label htmlFor="nickname">{text.nickname}</label>
         <input

@@ -22,6 +22,7 @@ const STATUS: Record<ErrorCode, number> = {
   roomEnded: 404,
   roomFull: 409,
   roomLocked: 409,
+  teamFull: 409,
   noSeat: 401,
   notHost: 403,
   notNow: 409,
