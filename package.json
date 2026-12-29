@@ -19,7 +19,7 @@
     "deploy": "vite build --mode deploy && wrangler deploy"
   },
   "dependencies": {
-    "@fontsource/atkinson-hyperlegible": "^5.3.1",
+    "@fontsource/atkinson-hyperlegible": "^6.0.0",
     "@fontsource/kalam": "^5.3.1",
     "@fontsource/playpen-sans-arabic": "^5.3.1",
     "react": "^19.3.1",
